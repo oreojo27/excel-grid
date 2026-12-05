@@ -1,6 +1,6 @@
 // Entry point.
 //   node dist/server.mjs              -> MCP server over stdio (what Claude runs)
-//   node dist/server.mjs <file.xlsx>  -> just the grid UI for that file, prints its URL
+//   node dist/server.mjs <file>       -> just the grid UI for that .xlsx/.xls/.xlsb/.ods/.csv, prints its URL
 import path from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
@@ -26,7 +26,7 @@ if (cliFile) {
   const sheet = z.string().describe('Sheet name');
 
   tool('open_workbook',
-    'Open a local .xlsx or .csv file (or create a new .xlsx) for reading and editing, and start the live grid UI. Returns the sheets and a localhost URL the user can open in a browser (in Claude desktop: the browser pane) to see and edit the same workbook live. Opening replaces any workbook already open, discarding unsaved changes.',
+    'Open a local .xlsx, .xls, .xlsb, .ods or .csv file (or create a new .xlsx) for reading and editing, and start the live grid UI. .xls, .xlsb and .ods files are converted on open: saving writes a new .xlsx beside the original (see convertedFrom/note in the result) and never changes the original. Bold, font colors and borders from those formats are not kept. Returns the sheets and a localhost URL the user can open in a browser (in Claude desktop: the browser pane) to see and edit the same workbook live. Opening replaces any workbook already open, discarding unsaved changes.',
     { path: z.string().describe('Absolute path to the file'), create: z.boolean().optional().describe('Create the file if it does not exist') },
     async ({ path: p, create }) => ({ ...(await wb.open(path.resolve(p), { create })), ui: await ensureWeb() }));
 
@@ -72,7 +72,7 @@ if (cliFile) {
   tool('undo', 'Undo the last content change (yours or the user\'s).', {}, () => wb.undo());
 
   tool('save_workbook',
-    'Save to disk. Without path, overwrites the opened file. A .csv path writes only the first sheet. Charts, pivot tables, images and macros in the original file are not preserved by the save.',
+    'Save to disk. Without path, overwrites the opened file (or, for a converted .xls/.xlsb/.ods, writes the new .xlsx). Saving as .xls, .xlsb or .ods is refused. A .csv path writes only the first sheet. Charts, pivot tables, images and macros in the original file are not preserved by the save.',
     { path: z.string().optional() }, ({ path: p }) => wb.save(p && path.resolve(p)));
 
   await server.connect(new StdioServerTransport());

@@ -577,8 +577,9 @@ function applyState(s) {
   state = s;
   $('empty').style.display = 'none';
   const name = s.file.split(/[\\/]/).pop();
-  $('file').innerHTML = `${esc(name)}${s.dirty ? ' <span class="dirty">● unsaved</span>' : ''}`;
-  $('file').title = s.file;
+  const from = s.convertedFrom ? ` <span class="dirty" style="color:#777">(from ${esc(s.convertedFrom.split(/[\\/]/).pop())})</span>` : '';
+  $('file').innerHTML = `${esc(name)}${from}${s.dirty ? ' <span class="dirty">● unsaved</span>' : ''}`;
+  $('file').title = s.note || s.file;
   document.title = (s.dirty ? '● ' : '') + name + ' — Excel Grid';
   $('bUndo').disabled = !s.canUndo; $('bRedo').disabled = !s.canRedo;
   if (cur >= s.sheets.length) cur = s.sheets.length - 1;

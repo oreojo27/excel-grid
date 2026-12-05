@@ -1,9 +1,11 @@
 {
   "name": "excel-grid",
   "version": "1.0.0",
-  "description": "Excel-like spreadsheet for Claude: open, edit and save local .xlsx files with a live grid UI and MCP tools.",
+  "description": "Excel-like spreadsheet for Claude: open, edit and save local .xlsx, .xls, .ods and .csv files with a live grid UI and MCP tools.",
   "type": "module",
-  "bin": { "excel-grid": "dist/server.mjs" },
+  "bin": {
+    "excel-grid": "dist/server.mjs"
+  },
   "scripts": {
     "build": "node build.mjs",
     "test": "node test/test.mjs"
@@ -14,7 +16,10 @@
     "exceljs": "^4.4.0",
     "hyperformula": "3.5.0",
     "ssf": "^0.11.2",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
     "zod": "^4.6.7"
   },
-  "devDependencies": { "esbuild": "^0.28.2" }
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
 }

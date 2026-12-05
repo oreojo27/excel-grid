@@ -4,6 +4,11 @@ import ExcelJS from 'exceljs';
 import { HyperFormula, DetailedCellError } from 'hyperformula';
 import SSF from 'ssf';
 import fs from 'node:fs';
+import * as XLSX from 'xlsx';
+
+XLSX.set_fs(fs);
+// Read through SheetJS; saved as .xlsx because SheetJS' free writers drop formulas in these formats.
+const READ_ONLY_FORMATS = /\.(xls|xlsb|ods)$/i;
 
 const EXCEL_EPOCH = Date.UTC(1899, 11, 30);
 const DEFAULT_COL_PX = 64;
@@ -51,6 +56,46 @@ function cellToRaw(cell) {
   if (v.text !== undefined) return typeof v.text === 'string' ? v.text : v.text.richText?.map(t => t.text).join('') ?? '';
   if (v.error) return v.error;
   return null;
+}
+
+// .xls / .xlsb / .ods -> exceljs workbook: values, formulas, number formats, fills, merges, sizes.
+// shortcut: SheetJS' free reader gives no fonts or borders for these formats, so bold, font colors and borders are lost.
+function fromSheetJS(path) {
+  const src = XLSX.readFile(path, { cellFormula: true, cellNF: true, cellStyles: true });
+  const xl = new ExcelJS.Workbook();
+  for (const name of src.SheetNames) {
+    const s = src.Sheets[name], ws = xl.addWorksheet(name);
+    for (const [addr, c] of Object.entries(s)) {
+      if (addr[0] === '!') continue;
+      const cell = ws.getCell(addr);
+      const err = c.t === 'e' ? { error: c.w } : undefined;
+      if (c.f) cell.value = { formula: c.f, result: err ?? c.v };
+      else if (c.l?.Target) cell.value = { text: String(c.v ?? ''), hyperlink: c.l.Target };
+      else if (c.t !== 'z') cell.value = err ?? c.v;
+      if (c.z && c.z !== 'General') cell.numFmt = c.z;
+      const rgb = c.s?.patternType === 'solid' && c.s.fgColor?.rgb;
+      if (rgb) cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF' + rgb.slice(-6).toUpperCase() } };
+    }
+    for (const m of s['!merges'] || []) ws.mergeCells(m.s.r + 1, m.s.c + 1, m.e.r + 1, m.e.c + 1);
+    (s['!cols'] || []).forEach((col, i) => {
+      if (col?.hidden) ws.getColumn(i + 1).hidden = true;
+      else if (col?.width || col?.wch) ws.getColumn(i + 1).width = col.width ?? col.wch;
+    });
+    (s['!rows'] || []).forEach((row, i) => {
+      if (row?.hidden) ws.getRow(i + 1).hidden = true;
+      else if (row?.hpt) ws.getRow(i + 1).height = row.hpt;
+    });
+  }
+  return xl;
+}
+
+// First of name.xlsx, "name (converted).xlsx", "name (converted 2).xlsx"... that does not exist, so a conversion never overwrites a file.
+function freeXlsxPath(path) {
+  const base = path.replace(/\.[^.\\/]+$/, '');
+  for (let i = 0; ; i++) {
+    const p = i === 0 ? base + '.xlsx' : `${base} (converted${i > 1 ? ' ' + i : ''}).xlsx`;
+    if (!fs.existsSync(p)) return p;
+  }
 }
 
 // HyperFormula value -> exceljs cached formula result
@@ -107,10 +152,12 @@ export class Workbook {
   emit(ev) { for (const fn of this.listeners) fn(ev); }
 
   async open(path, { create = false } = {}) {
-    const xl = new ExcelJS.Workbook();
+    let xl = new ExcelJS.Workbook();
     const exists = fs.existsSync(path);
+    const legacy = READ_ONLY_FORMATS.test(path);
     if (exists) {
       if (path.toLowerCase().endsWith('.csv')) await xl.csv.readFile(path);
+      else if (legacy) xl = fromSheetJS(path);
       else await xl.xlsx.readFile(path);
     } else if (create) {
       xl.addWorksheet('Sheet1');
@@ -140,8 +187,9 @@ export class Workbook {
     hf.clearUndoStack();
     for (const s of sheets) delete s.data;
 
-    this.path = exists ? path : (path.toLowerCase().endsWith('.xlsx') ? path : path + '.xlsx');
-    this.xl = xl; this.hf = hf; this.sheets = sheets; this.dirty = !exists;
+    this.convertedFrom = exists && legacy ? path : null;
+    this.path = exists && !legacy ? path : /\.(xlsx|csv)$/i.test(path) ? path : freeXlsxPath(path);
+    this.xl = xl; this.hf = hf; this.sheets = sheets; this.dirty = !exists || legacy;
     this.emit({ type: 'reload' });
     return this.summary();
   }
@@ -160,6 +208,7 @@ export class Workbook {
     this.requireOpen();
     return {
       file: this.path,
+      ...(this.convertedFrom && { convertedFrom: this.convertedFrom, note: `Opened from ${this.convertedFrom}; saving writes ${this.path} and leaves the original unchanged.` }),
       dirty: this.dirty,
       canUndo: this.hf.isThereSomethingToUndo(),
       canRedo: this.hf.isThereSomethingToRedo(),
@@ -445,6 +494,7 @@ export class Workbook {
     this.requireOpen();
     this.sync();
     const target = path || this.path;
+    if (READ_ONLY_FORMATS.test(target)) throw new Error('Cannot save as .xls, .xlsb or .ods: formulas would be lost. Save as .xlsx (or .csv) instead.');
     if (target.toLowerCase().endsWith('.csv')) {
       // CSV holds one sheet: the first.
       await this.xl.csv.writeFile(target, { sheetName: this.sheets[0].name });

@@ -50,5 +50,31 @@ await call('save_workbook');
 const reopened = await call('open_workbook', { path: file });
 assert.deepEqual(reopened.sheets.map(s => s.name), ['Sheet1', 'Summary']);
 assert.equal((await call('read_range', { sheet: 'Summary', range: 'A1' })).rows[0][0].value, 3100);
+// .xls (made by Excel 16): opens through SheetJS, saves as a new .xlsx, original untouched
+const xls = path.join(dir, 'legacy.xls');
+fs.copyFileSync(new URL('./fixtures/budget.xls', import.meta.url), xls);
+const before = fs.readFileSync(xls);
+fs.writeFileSync(path.join(dir, 'legacy.xlsx'), 'not mine'); // an existing .xlsx must not be overwritten
+const lx = await call('open_workbook', { path: xls });
+assert.equal(lx.convertedFrom, xls);
+assert.equal(lx.file, path.join(dir, 'legacy (converted).xlsx'));
+assert.deepEqual(lx.sheets.map(s => s.name), ['Budget', 'My Sheet']);
+assert.deepEqual((await call('read_range', { sheet: 'Budget', range: 'B4' })).rows[0][0], { formula: '=SUM(B2:B3)', value: 1500.5 });
+assert.equal((await call('read_range', { sheet: 'Budget', range: 'F2' })).rows[0][0].value, 15006);
+assert.equal((await call('read_range', { sheet: 'Budget', range: 'E2' })).rows[0][0].value, 'big');
+const ls = await (await fetch(`${base}/api/sheet?i=0&t=${t}`)).json();
+assert.equal(ls.cells['3,1'].d, '$1,500.50');
+assert.equal(ls.cells['1,3'].d, '3/15/26');
+assert.ok(ls.cells['0,0'].s.fill);
+assert.deepEqual(ls.merges, [[5, 0, 5, 2]]);
+assert.equal(ls.colWidths[0], Math.round(20.7109375 * 7 + 5));
+await call('write_range', { sheet: 'Budget', top_left: 'B2', rows: [[2000]] });
+await assert.rejects(call('save_workbook', { path: path.join(dir, 'out.xls') }), /Cannot save as \.xls/);
+assert.equal((await call('save_workbook')).saved, path.join(dir, 'legacy (converted).xlsx'));
+assert.ok(fs.readFileSync(xls).equals(before));
+assert.equal(fs.readFileSync(path.join(dir, 'legacy.xlsx'), 'utf8'), 'not mine');
+await call('open_workbook', { path: path.join(dir, 'legacy (converted).xlsx') });
+assert.equal((await call('read_range', { sheet: 'My Sheet', range: 'A1' })).rows[0][0].value, 23005);
+
 await client.close();
 console.log('ALL OK');
