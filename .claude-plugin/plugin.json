@@ -1,0 +1,7 @@
+{
+  "name": "excel-grid",
+  "version": "1.0.0",
+  "description": "Excel-like spreadsheet for Claude: open, edit, calculate and save local .xlsx files, with a live grid you can edit alongside Claude.",
+  "license": "GPL-3.0-only",
+  "keywords": ["excel", "xlsx", "spreadsheet", "csv", "formulas"]
+}

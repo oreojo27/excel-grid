@@ -1,0 +1,11 @@
+{
+  "name": "excel-grid",
+  "owner": { "name": "oreojo27" },
+  "plugins": [
+    {
+      "name": "excel-grid",
+      "source": "./",
+      "description": "Excel-like spreadsheet for Claude: open, edit, calculate and save local .xlsx files, with a live grid UI."
+    }
+  ]
+}
